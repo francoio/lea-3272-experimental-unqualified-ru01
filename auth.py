@@ -8,7 +8,7 @@ def require(ok,msg):
 def git(*args):
     return subprocess.check_output(['git','-C',str(repo),*args])
 local=len(sys.argv)==2 and sys.argv[1]=='local'
-repo=Path('logs/MP4/RU01/remote/send.git' if local else 'src')
+repo=Path('logs/MP4/RU01/remote/send.git' if local else '../src')
 out=Path('reports/MP4/RU02W' if local else 'evidence')
 out.mkdir(exist_ok=True)
 identity=json.loads(Path('logs/MP4/RU01/identity.json' if local else 'identity.json').read_text())
@@ -22,7 +22,7 @@ if not local:
         (out/(name+'.txt')).write_bytes(git(*args))
     with (out/'config.txt').open('x') as f:
         for key in ['core.autocrlf','core.eol','core.filemode','core.safecrlf','core.symlinks','core.ignorecase']:
-            r=subprocess.run(['git','-C','src','config','--get',key],capture_output=True)
+            r=subprocess.run(['git','-C','../src','config','--get',key],capture_output=True)
             print(key,r.stdout.decode().strip() if r.returncode==0 else 'UNSET',file=f)
 require(git('rev-parse',ref+'^{tree}').decode().strip()==identity['tree'],'tree')
 rows={}
