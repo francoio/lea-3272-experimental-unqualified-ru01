@@ -1,0 +1,221 @@
+\name{lfmm}
+\alias{lfmm}
+\alias{load.lfmmProject}
+\alias{load.lfmmProject,character-method}
+\alias{remove.lfmmProject}
+\alias{remove.lfmmProject,character-method}
+\alias{import.lfmmProject}
+\alias{import.lfmmProject,character-method}
+\alias{export.lfmmProject}
+\alias{export.lfmmProject,character-method}
+\alias{combine.lfmmProject}
+\alias{combine.lfmmProject,character,character-method}
+\alias{show,lfmmProject-method}
+\alias{show,lfmmClass-method}
+\alias{summary,lfmmProject-method}
+\alias{z.scores,lfmmProject-method}
+\alias{p.values,lfmmProject-method}
+\alias{adjusted.pvalues,lfmmProject-method}
+\alias{mlog10p.values,lfmmProject-method}
+\alias{plot,lfmmProject-method}
+\alias{lfmm.pvalues,lfmmProject-method}
+
+
+
+
+\title{Fitting Latent Factor Mixed Models (MCMC algorithm)}
+\description{Latent Factor Mixed Models (LFMMs) are factor regression models in which the response variable is a genotypic matrix, and the explanatory variables are environmental measures of ecological interest or trait values. The \code{\link{lfmm}} function estimates latent factors and effect sizes based on an MCMC algorithm. The resulting object can be used in the function \code{\link{lfmm.pvalues}} to identify genetic polymorphisms exhibiting association with ecological gradients or phenotypes, while correcting for unobserved confounders. The MCMC-based \code{lfmm()} function is retained for historical
+reasons and backward compatibility. For new analyses, users
+are strongly encouraged to use \code{\link{lfmm2}} for model
+estimation and \code{\link{lfmm2.test}} for association testing.
+These functions provide a computationally efficient alternative
+to the original MCMC approach.
+}
+
+\usage{
+lfmm(input.file, environment.file, K, 
+    project = "continue", 
+    d = 0, all = FALSE, 
+    missing.data = FALSE, CPU = 1, 
+    iterations = 10000, burnin = 5000, 
+    seed = -1, repetitions = 1, 
+    epsilon.noise = 1e-3, epsilon.b = 1000, 
+    random.init = TRUE)
+
+}
+
+\arguments{
+\item{input.file}{
+    A character string containing a path to the input file,
+    a genotypic matrix in the \code{\link{lfmm}{lfmm_format}} format. The matrix must not contain missing values. See \code{\link{impute}} for completion based on nonnegative matrix factorization.
+}
+\item{environment.file}{
+    A character string containing a path to the environmental file,
+    an environmental data matrix in the \code{\link{env}} format.
+}
+\item{K}{
+    An integer corresponding to the number of latent factors. 
+}
+\item{project}{
+    A character string among "continue", "new", and "force". If "continue",
+    completed analyses are added to the current project. With "new", the
+    complete requested replacement is prepared before a verified existing
+    project is replaced. Unsafe or unverifiable destinations are refused.
+    With "force", the same genotype and environment targets may have
+    been modified if their dimensions remain compatible. A warning is
+    issued. Modification times are checked against the historical project
+    date; changes that preserve or predate this timestamp may be undetected.
+    Paths, dates and dimensions do not establish equality of file contents.
+}
+\item{d}{
+    An integer corresponding to the fit of an \code{lfmm} model with the 
+    \code{d}-th variable only from \code{environment.file}. When \code{d} is
+    omitted and \code{all} is FALSE, \code{lfmm} fits each variable from
+    \code{environment.file} sequentially and independently.
+}
+\item{all}{
+    A Boolean option. If TRUE, \code{lfmm} fits all variables from the
+    \code{environment.file} at the same time. Omit \code{d} or set it to
+    \code{NULL} for a joint fit.
+}
+\item{missing.data}{
+    A Boolean option. If TRUE, the \code{input.file} contains missing genotypes. Caution: \code{lfmm} requires imputed genotype matrices. See 
+    \code{\link{impute}}.
+}
+#ifndef windows
+\item{CPU}{
+    Number of CPUs requested. In LEA 3.27.2, the historical
+    \code{lfmm()} algorithm runs sequentially. The default is 1.
+    Requests with \code{CPU > 1} are rejected if any value of
+    \code{K} is positive, including multi-K requests.
+    Use \code{CPU = 1} for these analyses. The \code{K = 0} route
+    is sequential for any accepted CPU value.
+}
+#endif
+#ifdef windows
+\item{CPU}{
+    The windows version is not parallelized. By consequence, CPU is always set to 1.
+}
+#endif
+\item{iterations}{
+    The total number of cycles for the Gibbs Sampling algorithm.
+}
+\item{burnin}{
+    The burnin number of cycles for the Gibbs Sampling algorithm.
+}
+\item{seed}{
+    A seed to initialize the random number generator. By default, the seed is 
+    randomly chosen. The seed is initialized in each run of the program. 
+    For modifying the default setting, provide one seed per run.
+}
+\item{repetitions}{
+    A number of replicate runs for the Gibbs Sampler algorithm.
+}
+\item{epsilon.noise}{
+    A prior parameter for variances.
+}
+\item{epsilon.b}{
+    A prior parameter for the variance of correlation coefficients.
+}
+\item{random.init}{
+    A Boolean option. If TRUE, the Gibbs Sampler is initiliazed randomly. 
+    Otherwise, it is initialized with zero values.
+}
+}
+\value{
+\code{lfmm} returns an object of class \code{lfmmProject}.
+
+The following methods can be applied to an object of class \code{lfmmProject}:
+
+\item{show}{
+    Display information about all analyses.
+}
+\item{summary}{
+    Summarize analyses.
+}
+\item{\code{\link{z.scores}}}{
+    Return the \code{lfmm} output vector of z.scores for some runs.
+}
+\item{\code{\link{lfmm.pvalues}}}{
+    Return the vector of adjusted p-values for a combination of runs with K
+    latent factors, and for the d-th predictor.
+}
+\item{load.lfmmProject (file = "character") }{
+    Load the file containing an lfmmProject objet and show the
+    object.
+}
+\item{remove.lfmmProject (file = "character")}{
+    Erase a \code{lfmmProject} object. Caution: All the files associated with 
+    the object will be removed.
+}
+\item{export.lfmmProject(file.lfmmProject)}{
+    Create a zip file containing the full \code{lfmmProject} object. It allows users to move
+    the project to a new directory or a new computer (using import). If you want
+    to overwrite an existing export, use the option \code{force == TRUE}.
+}
+\item{import.lfmmProject(file.lfmmProject)}{
+    Import and load an \code{lfmmProject} object from a zip file (made with the export 
+    function) into the chosen directory. If you want to overwrite an existing project,
+    use the option \code{force == TRUE}. Imports validate archive
+    members and project references before publication. Use import to relocate
+    a project. Ambiguous archives, encrypted entries, links, unsafe names,
+    and unverifiable replacements are refused.
+}
+\item{combine.lfmmProject(file.lfmmProject, toCombine.lfmmProject)}{
+    Combine \code{to.Combine.lfmmProject} into \code{file.lfmmProject}.
+    Caution: Only projects with runs coming from the same input file can be combined.
+    If the same input file has different names in the two projects, use the option
+    \code{force == TRUE}.
+}
+}
+\author{
+    Eric Frichot
+    Olivier Francois
+}
+\seealso{
+\code{\link{lfmm2}}
+\code{\link{lfmm2.test}}
+\code{\link{lfmm.data}}
+\code{\link{z.scores}}
+\code{\link{lfmm.pvalues}}
+\code{\link{pca}}
+\link{tutorial}
+}
+\references{
+Frichot E, Schoville SD, Bouchard G, Francois O. (2013). \emph{Testing for 
+associations between loci and environmental gradients using latent factor mixed
+models}. Molecular biology and evolution, 30(7), 1687-1699.
+}
+\examples{
+(function() {
+    # All generated files belong to this example's newly created directory.
+    example.dir <- tempfile("LEA-main_LFMM-")
+    if (!dir.create(example.dir)) stop("Cannot create example directory")
+    old.wd <- getwd()
+    on.exit({
+        setwd(old.wd)
+        unlink(example.dir, recursive = TRUE)
+    }, add = TRUE)
+    setwd(example.dir)
+
+    # Legacy API illustration only. For new analyses, use lfmm2() and lfmm2.test().
+    # This short run does not establish convergence or inferential reliability.
+    data("tutorial", envir = environment())
+    # 400 SNPs and one environmental predictor for 50 individuals.
+    write.lfmm(tutorial.R, "genotypes.lfmm")
+    write.env(tutorial.C, "gradients.env")
+
+    project <- lfmm("genotypes.lfmm", "gradients.env", K = 6,
+                    repetitions = 1, iterations = 1000, burnin = 500,
+                    project = "new")
+    show(project)
+
+    # Demonstrate project removal; the input files are cleaned up on exit.
+    remove.lfmmProject("genotypes_gradients.lfmmProject")
+    invisible(NULL)
+})()
+}
+
+\keyword{lfmm}
+\keyword{lfmm2}
+\keyword{tutorial}

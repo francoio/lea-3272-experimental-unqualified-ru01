@@ -1,0 +1,37 @@
+Package: LEA
+Title: Landscape and Ecological Association Studies
+Version: 3.27.2
+Authors@R: c(
+    person("Eric", "Frichot",
+           email = "eric.frichot@gmail.com",
+           role = "aut"),
+    person("Olivier", "Francois",
+           email = "olivier.francois@grenoble-inp.fr",
+           role = c("aut", "cre")),
+    person("Clement", "Gain",
+           role = "aut")
+    )
+Depends: R (>= 4.1.0), methods, stats, utils, graphics
+Imports: zip (>= 3.0.2)
+Suggests: knitr,
+    testthat (>= 3.0.0)
+Config/testthat/edition: 3
+Description: Provides methods for population and landscape genomics, including
+    ancestry estimation, genotype imputation and genotype-environment
+    association analysis. Latent factor mixed models (LFMM2) support
+    association tests with environmental predictors or phenotypic traits,
+    including multivariate tests and calibration. Spectral summaries of
+    genotype-environment associations describe their metric and effective
+    dimensionality. Adaptive genomic spaces represent environmentally
+    associated genetic variation and support projection of new environments
+    without refitting the reference model. Genomic offset statistics quantify
+    genetically weighted environmental displacements and provide a spectral
+    decomposition of contributions to mean genomic offset.
+License: GPL-3
+biocViews: Software, StatisticalMethod, Clustering, Regression,
+    Genetics, GeneticVariability, GenomeWideAssociation
+URL: https://bioconductor.org/packages/LEA/,
+    http://membres-timc.imag.fr/Olivier.Francois/lea.html
+NeedsCompilation: yes
+VignetteBuilder: knitr
+RoxygenNote: 6.0.1

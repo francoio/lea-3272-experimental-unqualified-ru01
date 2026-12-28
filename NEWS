@@ -1,0 +1,56 @@
+3.27.2
+- Restore the historical parallel snmf() routes on supported non-Windows
+  configurations, with checked worker lifecycle and main-thread RNG handling.
+  If termination or disposition of a worker cannot be confirmed, the call
+  may remain blocked indefinitely and an error message may be unavailable.
+- Maintain the historical lfmm() implementation in sequential mode.
+  On non-Windows platforms, CPU > 1 is explicitly rejected when any K
+  is positive. Use CPU = 1 for these analyses. The K = 0 route remains
+  sequential, and Windows continues to normalize CPU to 1.
+  Analyses previously run in parallel may take longer.
+  Existing interfaces, project formats and sequential scientific results
+  are preserved. lfmm2() is unaffected by this change.
+
+3.27.1
+- Fixed an integer-type mismatch in the native interfaces of lfmm() and
+  snmf() when passing random seeds between R and C, preserving the existing
+  random-number generation mechanisms and signed seed metadata.
+- LEA 4.0 scientific generation: add adaptive.space() for LFMM2-derived
+  adaptive genomic spaces, extending spectral characterization of
+  genotype-environment association effects and effective dimensionality to
+  adaptive-space results. Descriptive spectral thresholds do not truncate
+  the complete returned spectrum.
+- Add predict.adaptive.space() to project new environmental observations
+  without refitting the reference model. Genetic coordinates are the default
+  for this new function; environmental coordinates are available explicitly.
+- Update genetic.offset() to accept raw data or reuse a fitted LFMM2 model
+  without refitting. All-locus offsets can use the stored GEA metric without
+  retained coefficients; candidate-locus offsets require retained effects and
+  use the selected-locus denominator.
+- Retain complete quadratic genomic offsets and decompose contributions to
+  mean genomic offset using the uncentered second moment of environmental
+  displacements. Add numerical and projection diagnostics, calculation
+  metadata, and print/summary methods for adaptive-space and offset results.
+- Compatibility with the previously published genetic.offset() interface:
+  require a single K instead of averaging coefficients over multiple K values;
+  remove the RONA-like distance and vectors outputs. Eigenvalues now describe
+  displacement contributions to mean offset instead of centered coefficient
+  covariance. genetic.gap is now a strict historical alias of genetic.offset().
+- Existing LFMM2 functionality in the published 3.25.2 baseline includes
+  formula-based environmental predictors, multivariate association tests,
+  calibration, stored GEA metrics and spectral model summaries. These provide the
+  foundation for the new workflows; the earlier multivariate GLM calibration
+  fix remains recorded under 3.25.2 below.
+
+3.25.2
+- Correct genomic inflation factors in lfmm2.test() for multivariate GLM
+  association tests: compute one factor per environmental covariate across loci,
+  rather than one per locus.
+- Calibrated p-values may change substantially; rerun affected analyses.
+- Raw GLM statistics, uncalibrated p-values, single-covariate behavior,
+  linear tests and full tests are unchanged.
+
+1.0.0
+- first released version.
+0.99.0
+- first submisson to bioconductor
