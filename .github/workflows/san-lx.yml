@@ -1,0 +1,41 @@
+name: SAN-LX experimental unqualified module
+on:
+  workflow_dispatch:
+    inputs:
+      expected:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  module:
+    if: inputs.expected == github.sha && github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p proof
+          sha256sum -c chain.sha256 | tee proof/chain.txt
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+          use-public-rspm: true
+      - shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          echo "4d4be37af12b31407d3a5eef7be1ce0f7c8347ef94dd89b061fcd47cf9e6e954  sealed.sha256" | sha256sum -c -
+          bash qualification.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-san-lx
+          retention-days: 1
+          path: proof/
