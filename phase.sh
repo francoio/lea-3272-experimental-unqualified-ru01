@@ -44,12 +44,20 @@ fi
 if [[ "$1" == deps ]]; then
   curl -fsSL https://cran.r-project.org/src/contrib/zip_3.0.2.tar.gz -o zip.tar.gz || curl -fsSL https://cran.r-project.org/src/contrib/Archive/zip/zip_3.0.2.tar.gz -o zip.tar.gz
   echo '5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7  zip.tar.gz' | sha256sum -c -
-  Rscript --vanilla -e 'repo <- if(.Platform$OS.type=="unix" && Sys.info()[["sysname"]]=="Linux") getOption("repos")[["CRAN"]] else "https://cloud.r-project.org"; if(!length(repo) || !startsWith(repo,"https://")) repo <- "https://cloud.r-project.org"; print(repo);install.packages(c("knitr","testthat"),repos=repo);stopifnot(requireNamespace("testthat"),requireNamespace("knitr"))'
-  R CMD INSTALL --library="$R_LIBS_USER" zip.tar.gz
+  Rscript --vanilla -e 'repo <- if(.Platform$OS.type=="unix" && Sys.info()[["sysname"]]=="Linux") getOption("repos")[["CRAN"]] else "https://cloud.r-project.org"; if(!length(repo) || !startsWith(repo,"https://")) repo <- "https://cloud.r-project.org"; print(repo);for(p in c("knitr","testthat")) if(!requireNamespace(p,quietly=TRUE)) install.packages(p,repos=repo);stopifnot(requireNamespace("testthat"),requireNamespace("knitr"))'
+  if ! Rscript --vanilla -e 'stopifnot(as.character(packageVersion("zip"))=="3.0.2",normalizePath(dirname(find.package("zip")))==normalizePath("lib"))'; then
+    R CMD INSTALL --library="$R_LIBS_USER" zip.tar.gz
+  fi
   Rscript --vanilla -e 'library(zip);stopifnot(packageVersion("zip")=="3.0.2");print(getLoadedDLLs()[["zip"]][["path"]]);print(sessionInfo())'
+  bash prereq.sh
   exit 0
 fi
 if [[ "$1" == build ]]; then
+  if ! Rscript --vanilla -e 'quit(status=as.integer(!requireNamespace("BiocCheck",quietly=TRUE)))'; then
+    Rscript --vanilla -e 'install.packages("BiocManager",repos="https://cloud.r-project.org");BiocManager::install("BiocCheck",ask=FALSE,update=FALSE)'
+  fi
+  Rscript --vanilla -e 'stopifnot(requireNamespace("BiocCheck"));print(packageVersion("BiocCheck"))'
+
   cp -R authenticated LEA
   python volume.py
   R CMD build LEA
@@ -61,6 +69,10 @@ if [[ "$1" == build ]]; then
   cd package
   sha256sum LEA_3.27.2.tar.gz > SHA256SUMS
   cat SHA256SUMS
+  exit 0
+fi
+if [[ "$1" == bioc ]]; then
+  Rscript --vanilla -e 'BiocCheck::BiocCheck("package/LEA_3.27.2.tar.gz")' > evidence/bioc.log 2>&1
   exit 0
 fi
 cd package

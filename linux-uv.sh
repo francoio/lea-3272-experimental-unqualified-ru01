@@ -2,12 +2,12 @@
 if ! pkg-config --exists libuv; then
   uvroot="$PWD/uv-local"
   mkdir "$uvroot"
+  arch=$(dpkg --print-architecture)
+  version=$(apt-cache policy libuv1-dev | awk '/Candidate:/ {print $2}')
+  test -n "$version" && test "$version" != '(none)' || exit 1
+  echo "$arch $version"
   (
     cd "$uvroot"
-    arch=$(dpkg --print-architecture)
-    version=$(apt-cache policy libuv1-dev | awk '/Candidate:/ {print $2}')
-    test -n "$version" && test "$version" != '(none)' || exit 1
-    echo "$arch $version"
     apt-get download "libuv1-dev:$arch=$version"
     set -- ./*.deb
     test "$#" -eq 1
@@ -27,6 +27,8 @@ if ! pkg-config --exists libuv; then
       for pkg in ./libuv1_*.deb ./libuv1t64_*.deb; do
         if [[ -f "$pkg" ]]; then
           sha256sum "$pkg"
+          test "$(dpkg-deb -f "$pkg" Architecture)" = "$arch"
+          test "$(dpkg-deb -f "$pkg" Version)" = "$version"
           dpkg-deb -x "$pkg" .
         fi
       done
