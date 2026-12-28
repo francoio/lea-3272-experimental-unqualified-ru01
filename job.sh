@@ -1,9 +1,9 @@
 set -euo pipefail
 mkdir -p evidence lib
 exec > >(tee evidence/session.log) 2>&1
-export R_LIBS_USER="$PWD/lib"
+export R_LIBS_USER="$(cygpath -m "$PWD/lib")"
 Rscript --vanilla -e 'stopifnot(getRversion()=="4.6.2"); install.packages("zip",repos="https://cloud.r-project.org",lib=Sys.getenv("R_LIBS_USER")); stopifnot(packageVersion("zip")=="3.0.2")'
-R CMD INSTALL --library="$PWD/lib" src
+R CMD INSTALL --library="$R_LIBS_USER" authenticated
 Rscript --vanilla -e 'stopifnot(normalizePath(dirname(find.package("LEA")))==normalizePath("lib"));print(sessionInfo())'
 touch evidence/installed
 rc=0
@@ -17,30 +17,26 @@ probe() {
     rc=1
   fi
 }
-if [[ "$RUNNER_OS" != macOS ]]; then
+if [[ "$RUNNER_OS" == Windows ]]; then
   if root=$(Rscript --vanilla -e 'cat(dirname(tempdir()))'); then
-    probe default Rscript --vanilla sondes.R acces src evidence "$root"
+    probe default Rscript --vanilla sondes.R acces authenticated evidence "$root"
   else
     echo 'BLOCKED default'
     rc=1
   fi
-  second="$PWD/control"
-  if [[ "$RUNNER_OS" == Linux ]]; then
-    df -T /tmp /dev/shm || true
-    second=/dev/shm/ru02
-  fi
+  second="$(cygpath -m "$PWD/control")"
   if mkdir "$second"; then
-    probe control Rscript --vanilla sondes.R acces src evidence "$second" control
+    probe control Rscript --vanilla sondes.R acces authenticated evidence "$second" control
   else
     echo 'BLOCKED control'
     rc=1
   fi
 fi
-if [[ "$RUNNER_ARCH" == ARM64 || "$RUNNER_OS" == macOS ]]; then
-  probe trace Rscript --vanilla sondes.R trace src evidence
+if [[ "$RUNNER_ARCH" == ARM64 ]]; then
+  probe trace Rscript --vanilla sondes.R trace authenticated evidence
   probe exact "$(command -v python3 || command -v python)" exact.py evidence
 fi
 if [[ "$RUNNER_ARCH" == X64 ]]; then
-  probe spectre Rscript --vanilla sondes.R spectre src evidence
+  probe spectre Rscript --vanilla sondes.R spectre authenticated evidence
 fi
 exit "$rc"
