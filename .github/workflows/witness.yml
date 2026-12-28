@@ -1,0 +1,69 @@
+name: SAN-LX standalone witness only
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  witness:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            witness.c
+          sparse-checkout-cone-mode: false
+      - shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -sm)" = "Linux x86_64"
+          sha256sum witness.c
+          exec > >(tee toolchain.log) 2>&1
+          echo "$GITHUB_SHA $ImageOS $ImageVersion"
+          uname -sm
+          sha256sum witness.c
+          gcc -dumpmachine
+          for bin in gcc as ld; do
+            command -v "$bin"
+            "$bin" --version
+            sha256sum "$(command -v "$bin")"
+          done
+          flags=(-std=c11 -O1 -g -fno-omit-frame-pointer -fsanitize=address,undefined -fno-sanitize-recover=undefined)
+          printf '%s\n' "${flags[@]}"
+          gcc "${flags[@]}" witness.c -o witness
+          sha256sum witness
+          readelf -d witness | grep NEEDED
+          ldd ./witness > links.txt
+          cat links.txt
+          for lib in libasan libubsan; do
+            resolved=$(awk -v prefix="$lib." 'index($1,prefix)==1 {print $3}' links.txt)
+            test -f "$resolved"
+            realpath "$resolved"
+            sha256sum "$resolved"
+            dpkg-query -S "$(realpath "$resolved")" || echo "No package mapping"
+          done
+          export ASAN_OPTIONS=halt_on_error=1
+          export UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1
+          for mode in clean asan ubsan; do
+            rc=0
+            ./witness "$mode" > "$mode.log" 2>&1 || rc=$?
+            echo "$mode $rc" >> status
+            cat "$mode.log"
+          done
+          cat status
+          grep -qx 'clean 0' status
+          test ! -s clean.log
+          grep -Eq '^asan [1-9][0-9]*$' status
+          grep -F 'AddressSanitizer: heap-buffer-overflow' asan.log
+          grep -Eq '^ubsan [1-9][0-9]*$' status
+          grep -F 'runtime error: signed integer overflow' ubsan.log
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-witness
+          retention-days: 1
+          path: |
+            *.log
+            status
+            links.txt
