@@ -1,0 +1,59 @@
+name: RU02 experimental unqualified
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025, windows-11-arm, macos-15-intel]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 849df64bd315a282c48ef944c7e0f140da45364a
+          path: src
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+          use-public-rspm: true
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - shell: bash
+        run: |
+          set -euo pipefail
+          git -C src rev-parse HEAD HEAD^{tree}
+          test "$(git -C src rev-parse HEAD^{tree})" = 01ecd2cc3d90b93302a82deac4720db2cce42af2
+          git -C src -c core.autocrlf=false status --porcelain > changes
+          test ! -s changes
+          mkdir evidence
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            image=ghcr.io/r-universe-org/base-image@sha256:3bbbc40749d0641f70321c010f4d53c63e65aa6c58b7d940b007fe1efd3bcb3b
+            echo "$image" > evidence/image.txt
+            if docker pull "$image" && docker run --rm --entrypoint bash "$image" -c 'command -v python3 && Rscript --vanilla -e "stopifnot(getRversion()==\"4.6.2\")"'; then
+              echo RU01_CONTAINER > evidence/mode
+              docker run --rm --entrypoint bash -e RUNNER_ARCH -e RUNNER_OS -v "$PWD:/input:ro" -v "$PWD/evidence:/output" "$image" -c 'set -e; cd "$(mktemp -d)"; cp -R /input/src /input/*.py /input/*.R /input/job.sh .; ln -s /output evidence; bash job.sh' || test ! -f evidence/installed
+              if [[ -f evidence/installed ]]; then exit 0; fi
+            fi
+            mkdir native
+            cp -R src *.py *.R job.sh native/
+            cd native
+            mkdir evidence
+            echo PARTIAL_NATIVE > evidence/mode
+          fi
+          bash job.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-ru02-${{ matrix.image }}
+          path: |
+            evidence/
+            native/evidence/
