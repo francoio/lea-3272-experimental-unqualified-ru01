@@ -1,0 +1,13 @@
+name: LEA 3.27.2 experimental unqualified RU01
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  qualification:
+    if: github.event.repository.private == false && github.ref == 'refs/heads/main'
+    uses: r-universe-org/workflows/.github/workflows/build.yml@v3
+    with:
+      universe: bioc
+      organization: bioconductor
+      repository: https://github.com/${{ github.repository }}
+      ref: '849df64bd315a282c48ef944c7e0f140da45364a'
