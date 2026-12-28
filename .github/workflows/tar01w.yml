@@ -53,7 +53,7 @@ jobs:
         run: |
           cd raw
           sha256sum -c ../register.tmp
-          bash deps.sh
+          bash deps.sh deps
       - shell: bash
         env:
           DIGEST: 'bb7f27e7c5f047f5bd2082d93e84ba23ff51d7e902c5809858624bb54191cc87'
