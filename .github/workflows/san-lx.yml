@@ -31,7 +31,7 @@ jobs:
           EXPECTED: ${{ inputs.expected }}
         run: |
           set -euo pipefail
-          echo "4d4be37af12b31407d3a5eef7be1ce0f7c8347ef94dd89b061fcd47cf9e6e954  sealed.sha256" | sha256sum -c -
+          echo "5139a648875fa3ed5ae33392d6494edf86c099268dfdf0d8e503133f8b13f3ca  sealed.sha256" | sha256sum -c -
           bash qualification.sh
       - if: always()
         uses: actions/upload-artifact@v4

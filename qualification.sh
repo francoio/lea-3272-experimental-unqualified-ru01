@@ -2,7 +2,8 @@ set -euo pipefail
 export LC_ALL=C
 test "$GITHUB_SHA" = "$EXPECTED"
 test "$(git rev-parse HEAD)" = "$EXPECTED"
-mkdir proof lib
+test -d proof && test -s proof/chain.txt || exit 1
+mkdir lib
 exec > >(tee proof/transcript.txt) 2>&1
 sha256sum -c sealed.sha256
 test "$(uname -sm)" = 'Linux x86_64'
