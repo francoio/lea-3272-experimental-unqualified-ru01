@@ -1,0 +1,75 @@
+name: TAR01W experimental unqualified
+on:
+  workflow_dispatch:
+    inputs:
+      expected:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  integrated:
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [windows-2025, windows-11-arm]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 849df64bd315a282c48ef944c7e0f140da45364a
+          path: src
+          persist-credentials: false
+      - shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          exec > >(tee evidence/bootstrap.log) 2>&1
+          git rev-parse HEAD
+          git ls-files --eol
+          git -C src ls-files --eol
+          git cat-file blob HEAD:capture.py > bootstrap.py
+          echo "360415b5c95318005bb10de4836f4e74a2fb95f7bb0f86a96f90db2c14b57e74  bootstrap.py" | sha256sum -c -
+          git cat-file blob HEAD:objects.sha256 > register.tmp
+          echo "9027ebff19ecfe6ea7b79a8cbbce74aae91997dc5b9694600019b81a2e348f9c  register.tmp" | sha256sum -c -
+          python -I bootstrap.py
+          cd raw
+          mkdir evidence
+          python -I auth.py
+          test -s evidence/authenticated.txt
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-tinytex@v2
+      - shell: bash
+        run: |
+          cd raw
+          sha256sum -c ../register.tmp
+          bash deps.sh
+      - shell: bash
+        env:
+          DIGEST: 'bb7f27e7c5f047f5bd2082d93e84ba23ff51d7e902c5809858624bb54191cc87'
+        run: |
+          set -euo pipefail
+          cd raw
+          mkdir package
+          git cat-file blob HEAD:experimental/LEA_3.27.2.tar.gz > package/LEA_3.27.2.tar.gz
+          echo "$DIGEST  LEA_3.27.2.tar.gz" > package/SHA256SUMS
+          echo "$DIGEST  package/LEA_3.27.2.tar.gz" | sha256sum -c -
+          bash windows.sh
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tar01w-${{ matrix.image }}
+          retention-days: 1
+          path: |
+            evidence/
+            raw/evidence/
