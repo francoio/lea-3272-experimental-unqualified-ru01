@@ -1,0 +1,162 @@
+name: RU03R3 experimental unqualified
+on:
+  workflow_dispatch:
+    inputs:
+      expected:
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  source:
+    outputs:
+      digest: ${{ steps.seal.outputs.digest }}
+    if: github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-26.04]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 849df64bd315a282c48ef944c7e0f140da45364a
+          path: src
+          persist-credentials: false
+      - shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          exec > >(tee evidence/bootstrap.log) 2>&1
+          git rev-parse HEAD
+          git ls-files --eol
+          git -C src ls-files --eol
+          git cat-file blob HEAD:capture.py > bootstrap.py
+          echo "360415b5c95318005bb10de4836f4e74a2fb95f7bb0f86a96f90db2c14b57e74  bootstrap.py" | sha256sum -c -
+          git cat-file blob HEAD:objects.sha256 > register.tmp
+          echo "185eb1ea73fe8b182c29c586554edf9e5a263c85fd2fff3d33e9e074c801f96d  register.tmp" | sha256sum -c -
+          python -I bootstrap.py
+          cd raw
+          mkdir evidence
+          python -I auth.py
+          test -s evidence/authenticated.txt
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-tinytex@v2
+      - shell: bash
+        run: |
+          cd raw
+          sha256sum -c ../register.tmp
+          bash source.sh
+      - shell: bash
+        id: seal
+        run: |
+          set -euo pipefail
+          cd raw
+          (cd package && sha256sum -c SHA256SUMS)
+          echo "digest=$(cut -d' ' -f1 package/SHA256SUMS)" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: experimental-ru03r3-source
+          path: raw/package/
+          retention-days: 1
+      - shell: bash
+        run: |
+          cd raw
+          if grep -q '^ghcr.io/' evidence/selected; then
+            docker run --rm --cap-drop=ALL --security-opt=no-new-privileges --user "$(id -u):$(id -g)" -e RUNNER_OS=Linux -e HOME=/ru03/home -v "$PWD:/ru03:rw" -w /ru03 --entrypoint bash "$(cat evidence/selected)" phase.sh bioc
+          else
+            bash phase.sh bioc
+          fi
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: construction-${{ matrix.image }}
+          retention-days: 1
+          path: |
+            evidence/
+            raw/evidence/
+            raw/LEA.Rcheck/00*
+            raw/LEA.Rcheck/tests/*.Rout*
+  integrated:
+    needs: source
+    if: always() && needs.source.outputs.digest != '' && !cancelled() && github.ref == 'refs/heads/main' && !github.event.repository.private && github.run_attempt == 1
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [ubuntu-26.04, ubuntu-26.04-arm, windows-2025, windows-11-arm, macos-15-intel, macos-15]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: 849df64bd315a282c48ef944c7e0f140da45364a
+          path: src
+          persist-credentials: false
+      - shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          mkdir evidence
+          exec > >(tee evidence/bootstrap.log) 2>&1
+          git rev-parse HEAD
+          git ls-files --eol
+          git -C src ls-files --eol
+          git cat-file blob HEAD:capture.py > bootstrap.py
+          echo "360415b5c95318005bb10de4836f4e74a2fb95f7bb0f86a96f90db2c14b57e74  bootstrap.py" | sha256sum -c -
+          git cat-file blob HEAD:objects.sha256 > register.tmp
+          echo "185eb1ea73fe8b182c29c586554edf9e5a263c85fd2fff3d33e9e074c801f96d  register.tmp" | sha256sum -c -
+          python -I bootstrap.py
+          cd raw
+          mkdir evidence
+          python -I auth.py
+          test -s evidence/authenticated.txt
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-tinytex@v2
+      - shell: bash
+        run: |
+          cd raw
+          sha256sum -c ../register.tmp
+          bash phase.sh observe
+          bash phase.sh deps
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-ru03r3-source
+          path: raw/package
+      - shell: bash
+        env:
+          DIGEST: ${{ needs.source.outputs.digest }}
+        run: |
+          set -euo pipefail
+          cd raw
+          echo "$DIGEST  package/LEA_3.27.2.tar.gz" | sha256sum -c -
+          export ORIGINAL_TEMP="$RUNNER_TEMP"
+          rc=0
+          bash phase.sh ordinary || rc=1
+          bash phase.sh check || rc=1
+          exit "$rc"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: integrated-${{ matrix.image }}
+          retention-days: 1
+          path: |
+            evidence/
+            raw/evidence/
+            raw/LEA.Rcheck/00*
+            raw/LEA.Rcheck/tests/*.Rout*
