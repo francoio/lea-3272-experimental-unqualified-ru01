@@ -1,0 +1,106 @@
+name: MP4-WIN x64 private
+on:
+  workflow_dispatch:
+    inputs:
+      expected:
+        description: Reviewed main commit
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  observe:
+    if: github.repository == 'francoio/lea-3272-experimental-unqualified-ru01' && github.ref == 'refs/heads/main' && github.event.repository.visibility == 'public' && github.run_attempt == 1 && inputs.expected == github.sha
+    runs-on: windows-2025
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Authenticate immutable inputs
+        shell: bash
+        env:
+          EXPECTED: ${{ inputs.expected }}
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ARCH" = X64
+          test "$(git rev-parse HEAD)" = "$EXPECTED"
+          echo "MP4_COMMIT=$EXPECTED run=$GITHUB_RUN_ID arch=$RUNNER_ARCH image=${ImageVersion:-unknown}"
+          mkdir isolated
+          git cat-file blob HEAD:experimental/LEA_3.27.2.tar.gz > isolated/LEA_3.27.2.tar.gz
+          git cat-file blob HEAD:descriptor.ps1 > isolated/descriptor.ps1
+          cd isolated
+          sha256sum -c - <<'HASH'
+          bb7f27e7c5f047f5bd2082d93e84ba23ff51d7e902c5809858624bb54191cc87  LEA_3.27.2.tar.gz
+          10b2f623383c21ce6aa6ca0193699e84a3509155723003f020042551a43b098c  descriptor.ps1
+          HASH
+          sha256sum LEA_3.27.2.tar.gz descriptor.ps1
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.2'
+      - name: Install authenticated sources
+        shell: bash
+        working-directory: isolated
+        run: |
+          set -euo pipefail
+          Rscript --vanilla -e 'stopifnot(getRversion()=="4.6.2", R.version$arch=="x86_64", .Platform$OS.type=="windows"); print(R.version.string)'
+          mkdir lib
+          R_LIBS_USER="$(cygpath -m "$PWD/lib")"
+          export R_LIBS_USER
+          echo "MP4_LIB=$R_LIBS_USER" >> "$GITHUB_ENV"
+          curl -fsSL https://cran.r-project.org/src/contrib/zip_3.0.2.tar.gz -o zip.tar.gz
+          echo '5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7  zip.tar.gz' | sha256sum -c -
+          R CMD INSTALL --library="$R_LIBS_USER" zip.tar.gz
+          R CMD INSTALL --library="$R_LIBS_USER" LEA_3.27.2.tar.gz
+          sha256sum lib/LEA/libs/LEA.dll
+      - name: Observe one directory
+        shell: bash
+        working-directory: isolated
+        run: |
+          set -euo pipefail
+          export R_LIBS_USER="$MP4_LIB"
+          Rscript --vanilla - <<'RS'
+          lib <- normalizePath(Sys.getenv("MP4_LIB"), winslash="/", mustWork=TRUE)
+          stopifnot(!isNamespaceLoaded("LEA"), !isNamespaceLoaded("zip"))
+          library(zip, lib.loc=lib)
+          library(LEA, lib.loc=lib)
+          id <- LEA:::projectIdentity
+          pkg <- file.path(lib, "LEA")
+          dll <- getLoadedDLLs()[["LEA"]][["path"]]
+          stopifnot(packageVersion("zip", lib.loc=lib)=="3.0.2",
+                    packageVersion("LEA", lib.loc=lib)=="3.27.2",
+                    identical(id(pkg), id(getNamespaceInfo(asNamespace("LEA"), "path"))),
+                    identical(id(file.path(pkg, "libs", "LEA.dll")), id(dll)))
+          print(c(package=pkg, module=dll))
+          observe <- function() {
+              root <- tempdir()
+              LEA:::projectPath("check", root)
+              path <- tempfile(".LEA-project-", tmpdir=root)
+              stopifnot(dir.create(path, mode="0700"))
+              original <- id(path)
+              same <- function() stopifnot(identical(original, id(path)))
+              on.exit({
+                  same()
+                  LEA:::projectPath("rmdir", path, identity=original)
+                  stopifnot(!dir.exists(path))
+                  cat("MP4_CLEAN=OK\n")
+              })
+              cat("MP4_ID=", original, "\n", sep="")
+              Sys.setenv(MP4_DIR=normalizePath(path, winslash="\\", mustWork=TRUE))
+              ps <- file.path(Sys.getenv("SystemRoot"), "System32", "WindowsPowerShell", "v1.0", "powershell.exe")
+              acl <- system2(ps, c("-NoProfile","-NonInteractive","-File","descriptor.ps1"), stdout=TRUE)
+              stopifnot(is.null(attr(acl,"status")), length(acl)>0,
+                        grepl("^ownerMatches=(True|False) ", acl[1]),
+                        !grepl("ReparsePoint", acl[1]), !any(grepl("S-1-", acl)))
+              writeLines(acl)
+              same()
+              result <- tryCatch(LEA:::projectPath("private", path), error=conditionMessage)
+              same()
+              if (identical(result, original)) return("ACCEPTED")
+              print(result)
+              stopifnot(identical(result, paste0("Cannot establish project access protection: ", path, " (status 13)")))
+              "REFUSED_13"
+          }
+          verdict <- observe()
+          cat("MP4_PRIVATE=", verdict, "\n", sep="")
+          RS
