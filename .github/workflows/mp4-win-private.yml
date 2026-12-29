@@ -50,6 +50,20 @@ jobs:
           echo "MP4_LIB=$R_LIBS_USER" >> "$GITHUB_ENV"
           curl -fsSL https://cran.r-project.org/src/contrib/zip_3.0.2.tar.gz -o zip.tar.gz
           echo '5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7  zip.tar.gz' | sha256sum -c -
+          # TAR01 Windows x64, raw/evidence/deps.log:64,87
+          Rscript --vanilla - <<'CLI'
+          lib <- normalizePath(Sys.getenv("R_LIBS_USER"), winslash="/", mustWork=TRUE)
+          stopifnot(identical(lib, normalizePath("lib", winslash="/", mustWork=TRUE)),
+                    !dir.exists(file.path(lib, "cli")), !isNamespaceLoaded("cli"))
+          install.packages("cli", lib=lib, repos="https://cloud.r-project.org", type="win.binary")
+          library(cli, lib.loc=lib)
+          loaded <- getNamespaceInfo(asNamespace("cli"), "path")
+          version <- as.character(getNamespaceVersion("cli"))
+          cat("MP4_CLI_VERSION=", version, " library=", loaded, "\n", sep="")
+          stopifnot(identical(version, "3.6.6"),
+                    identical(normalizePath(loaded, winslash="/", mustWork=TRUE),
+                              normalizePath(file.path(lib, "cli"), winslash="/", mustWork=TRUE)))
+          CLI
           R CMD INSTALL --library="$R_LIBS_USER" zip.tar.gz
           R CMD INSTALL --library="$R_LIBS_USER" LEA_3.27.2.tar.gz
           sha256sum lib/LEA/libs/LEA.dll
