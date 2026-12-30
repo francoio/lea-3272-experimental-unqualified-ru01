@@ -1,0 +1,44 @@
+{
+  "cliVersion": "3.6.6",
+  "collectorHash": "969b720be0975fbb9e450cbe2a9a76583d33f45c289c98fd4a6ff7fd074291c8",
+  "files": {
+    "C": {
+      "path": "",
+      "sha256": "92c1dac96f7c18829ac59573155562b0bc5c0fca0ace998a7a251180a5740b7f"
+    },
+    "D": {
+      "path": "",
+      "sha256": "90382bbd36300720a225208c2ab06ce38f9156305507751365ef576f674038c4"
+    },
+    "H": {
+      "path": "",
+      "sha256": "143e348884dbeab8dba58f55efe98ab1f5d2baad6fd4aa0918203aa6ac754b80"
+    },
+    "Rscript": {
+      "path": "",
+      "sha256": ""
+    },
+    "Rterm": {
+      "path": "",
+      "sha256": ""
+    },
+    "cli": {
+      "path": "",
+      "sha256": "b2b58d6dd82f5798b335e39c00591686a01fd3e94399ef898e146173e36f18f9"
+    },
+    "compiler": {
+      "path": "",
+      "sha256": ""
+    },
+    "nm": {
+      "path": "",
+      "sha256": ""
+    },
+    "zip": {
+      "path": "",
+      "sha256": "5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7"
+    }
+  },
+  "isa": "X64",
+  "zipVersion": "3.0.2"
+}

@@ -1,0 +1,5 @@
+name	sha256	source
+H.tar.gz	143e348884dbeab8dba58f55efe98ab1f5d2baad6fd4aa0918203aa6ac754b80	archives/MP4-RECADRAGE-2/LEA_3.27.1.tar.gz
+C.tar.gz	92c1dac96f7c18829ac59573155562b0bc5c0fca0ace998a7a251180a5740b7f	archives/MP4-RECADRAGE-2/LEA_3.27.2.tar.gz
+D.tar.gz	90382bbd36300720a225208c2ab06ce38f9156305507751365ef576f674038c4	archives/MP4-RECADRAGE-2/diagnostic-source/LEA_3.27.2.tar.gz
+zip.tar.gz	5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7	reports/MP3.6/STOP2_PREREQUISITE_BLOCKED/zip_3.0.2.tar.gz

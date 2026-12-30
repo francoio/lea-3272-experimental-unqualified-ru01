@@ -1,0 +1,73 @@
+name: MP36 local proposal
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  X64:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - shell: pwsh
+        run: |
+          if ($env:GITHUB_RUN_ATTEMPT -ne '1') { throw 'NON_ADMIS' }
+          "MP36_START=$([Environment]::TickCount64)" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a
+        with:
+          r-version: '4.6.2'
+          windows-path-include-rtools: true
+          update-rtools: false
+      - name: Admission and bounded observation
+        shell: pwsh
+        env:
+          LEA_RECEIPT_SHA256: ${{ vars.LEA_RECEIPT_SHA256_X64 }}
+        run: |
+          Set-Location reports/MP4/MP4-RECADRAGE/campaign1-local-provisioning-final
+          $start = [long]$env:MP36_START
+          New-Item -ItemType Directory evidence
+          'INCOMPLETE' > evidence/state.txt
+          if (!(Test-Path ./run.ps1)) { "NON_ADMIS" > evidence/state.txt; throw "lot absent" }
+          "NON_ADMIS" > evidence/state.txt
+          ./run.ps1 -Isa X64 -Start $start
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-X64
+          path: reports/MP4/MP4-RECADRAGE/campaign1-local-provisioning-final/evidence/
+          if-no-files-found: error
+  ARM64:
+    runs-on: windows-11-arm
+    timeout-minutes: 30
+    steps:
+      - shell: pwsh
+        run: |
+          if ($env:GITHUB_RUN_ATTEMPT -ne '1') { throw 'NON_ADMIS' }
+          "MP36_START=$([Environment]::TickCount64)" >> $env:GITHUB_ENV
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: r-lib/actions/setup-r@1e03434f9fdf4224c0fdecbfa86c12cc9505979a
+        with:
+          r-version: '4.6.2'
+          windows-path-include-rtools: true
+          update-rtools: false
+      - name: Admission and bounded observation
+        shell: pwsh
+        env:
+          LEA_RECEIPT_SHA256: ${{ vars.LEA_RECEIPT_SHA256_ARM64 }}
+        run: |
+          Set-Location reports/MP4/MP4-RECADRAGE/campaign1-local-provisioning-final
+          $start = [long]$env:MP36_START
+          New-Item -ItemType Directory evidence
+          'INCOMPLETE' > evidence/state.txt
+          if (!(Test-Path ./run.ps1)) { "NON_ADMIS" > evidence/state.txt; throw "lot absent" }
+          "NON_ADMIS" > evidence/state.txt
+          ./run.ps1 -Isa ARM64 -Start $start
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: evidence-ARM64
+          path: reports/MP4/MP4-RECADRAGE/campaign1-local-provisioning-final/evidence/
+          if-no-files-found: error

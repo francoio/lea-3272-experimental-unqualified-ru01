@@ -1,0 +1,14 @@
+--- accepted
++++ local
+@@ -13,8 +13,9 @@
+  Require ($hash -eq $Digest) 'receipt hash'
+  $r=[Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
+  Require ($r.variant -ceq 'LEA-MP36-static-v1' -and $r.symbol -ceq 'lea_mp36_trace' -and $r.size -eq 49160) 'layout'
+- $marker=HashFile $Ready
+- $m=Get-Content -LiteralPath $Ready -Raw | ConvertFrom-Json
++ $markerBytes=[IO.File]::ReadAllBytes($Ready)
++ $marker=[BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($markerBytes)).Replace('-','')
++ $m=[Text.Encoding]::UTF8.GetString($markerBytes) | ConvertFrom-Json
+  Require ($m.nonce -and $m.nonce -ceq $r.nonce -and $m.state -ceq 'QUIESCENT' -and $m.pid -eq $r.pid) 'barrier'
+  $proc=Get-Process -Id ([int]$r.pid)
+  Require ($proc.ProcessName -in @('Rterm','Rscript','R') -and $proc.StartTime.ToUniversalTime().Ticks.ToString() -eq $r.ticks) 'process'
