@@ -1,0 +1,125 @@
+name: RE3-WIN-FUNCTIONAL-05
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  functional:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: New-Item -ItemType Directory logs,lib,source
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.1'
+          rtools-version: '45'
+      - name: A installation
+        id: install
+        run: |
+          if ((Get-FileHash LEA_CB2C.zip).Hash -ne '66f26ab23489fcd8291c0f92186bb900eabdaeb47d9ec1a2896f56e5a00e0015') { throw 'SHA256' }
+          if ((Get-FileHash zip_3.0.2.tar.gz).Hash -ne '5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7') { throw 'SHA256 zip' }
+          if ((Get-FileHash cli_3.6.6.zip).Hash -ne '6a12e5057f2151f71f23419c6686387b7e3b06a569b3a9a97c036bc58f06d83c') { throw 'SHA256 cli' }
+          Expand-Archive LEA_CB2C.zip source
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla -e "stopifnot(getRversion()=='4.6.1', R.version[['arch']]=='x86_64'); install.packages('cli_3.6.6.zip',lib='lib',repos=NULL,type='win.binary'); stopifnot(as.character(packageVersion('cli'))=='3.6.6', requireNamespace('cli',quietly=TRUE), identical(normalizePath(dirname(find.package('cli'))),normalizePath('lib')), file.exists(file.path(find.package('cli'),'include','cli','progress.h')))" 2>&1 | Tee-Object logs/cli.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla -e "stopifnot(getRversion()=='4.6.1', R.version[['arch']]=='x86_64'); install.packages('zip_3.0.2.tar.gz',repos=NULL,type='source'); stopifnot(as.character(packageVersion('zip'))=='3.0.2')" 2>&1 | Tee-Object logs/zip.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          R.exe CMD INSTALL -l lib source 2>&1 | Tee-Object logs/install.txt
+          exit $LASTEXITCODE
+      - name: A provenance
+        id: provenance
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla A.R 2>&1 | Tee-Object logs/A.txt
+          exit $LASTEXITCODE
+      - name: Ordinary individual workspace
+        id: workspace
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          if (-not $env:USERPROFILE -or -not (Test-Path -LiteralPath $env:USERPROFILE -PathType Container)) { throw 'No USERPROFILE' }
+          $root = Join-Path $env:USERPROFILE "LEA-RE3-V2E-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Test-Path -LiteralPath $root) { throw 'Workspace already exists' }
+          New-Item -ItemType Directory -Path $root | Out-Null
+          foreach ($case in @('lfmm','snmf','pca','import')) {
+            New-Item -ItemType Directory -Path (Join-Path $root $case) | Out-Null
+          }
+          "RE3_WORKSPACE=$root" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          & {
+            "USERPROFILE=$env:USERPROFILE"
+            $identity = [System.Security.Principal.WindowsIdentity]::GetCurrent()
+            "PROCESS_USER=$($identity.Name)"
+            "PROCESS_SID=$($identity.User.Value)"
+            try {
+              & (Join-Path $env:SystemRoot 'System32\whoami.exe') /groups 2>&1
+              "WHOAMI_GROUPS_EXIT=$LASTEXITCODE"
+            } catch { "GROUP_OBSERVATION_UNAVAILABLE: $_" }
+            foreach ($path in @($env:USERPROFILE,$root,(Join-Path $root 'lfmm'),(Join-Path $root 'snmf'),(Join-Path $root 'pca'),(Join-Path $root 'import'))) {
+              "PATH=$path"
+              try {
+                $acl = Get-Acl -LiteralPath $path -ErrorAction Stop
+                "OWNER=$($acl.Owner)"
+                "OWNER_SID=$($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value)"
+                "SDDL=$($acl.Sddl)"
+              } catch { "ACL_OBSERVATION_UNAVAILABLE: $_" }
+              try {
+                icacls.exe "$path" 2>&1
+                "ICACLS_EXIT=$LASTEXITCODE"
+              } catch { "ICACLS_OBSERVATION_UNAVAILABLE: $_" }
+            }
+          } | Tee-Object logs/workspace.txt
+          exit 0
+      - name: LFMM create continue reload
+        id: lfmm
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla V2E.R lfmm-new "$env:RE3_WORKSPACE/lfmm" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/lfmm-new.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla V2E.R lfmm-continue "$env:RE3_WORKSPACE/lfmm" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/lfmm-continue.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla V2E.R lfmm-reload "$env:RE3_WORKSPACE/lfmm" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/lfmm-reload.txt
+          exit $LASTEXITCODE
+      - name: sNMF create continue reload
+        id: snmf
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla V2E.R snmf-new "$env:RE3_WORKSPACE/snmf" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/snmf-new.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla V2E.R snmf-continue "$env:RE3_WORKSPACE/snmf" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/snmf-continue.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla V2E.R snmf-reload "$env:RE3_WORKSPACE/snmf" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/snmf-reload.txt
+          exit $LASTEXITCODE
+      - name: PCA create reload
+        id: pca
+        if: "!cancelled() && steps.workspace.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla V2E.R pca-new "$env:RE3_WORKSPACE/pca" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/pca-new.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla V2E.R pca-reload "$env:RE3_WORKSPACE/pca" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/pca-reload.txt
+          exit $LASTEXITCODE
+      - name: sNMF ZIP export
+        id: export
+        if: "!cancelled() && steps.workspace.outcome == 'success' && steps.snmf.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla V2E.R zip-export "$env:RE3_WORKSPACE/snmf" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/zip-export.txt
+          exit $LASTEXITCODE
+      - name: sNMF ZIP import reload
+        id: import
+        if: "!cancelled() && steps.workspace.outcome == 'success' && steps.export.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla V2E.R zip-import "$env:RE3_WORKSPACE/snmf" source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/zip-import.txt
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: observations
+          path: logs/
+          if-no-files-found: error
