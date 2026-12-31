@@ -1,0 +1,149 @@
+name: RE3-WIN-FUNCTIONAL-02
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  functional:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: New-Item -ItemType Directory logs,lib,source
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: '4.6.1'
+          rtools-version: '45'
+      - name: A installation
+        id: install
+        run: |
+          if ((Get-FileHash LEA.zip).Hash -ne '27e6969df86b8ef2da436673ac2764dcaada122ea64e07ace21a3840538ee5a8') { throw 'SHA256' }
+          if ((Get-FileHash zip_3.0.2.tar.gz).Hash -ne '5bf37e5ad4cf4cc3d191b4479e7b53336afd9250e5b9f10272e7b4a4b5cc88b7') { throw 'SHA256 zip' }
+          if ((Get-FileHash cli_3.6.6.zip).Hash -ne '6a12e5057f2151f71f23419c6686387b7e3b06a569b3a9a97c036bc58f06d83c') { throw 'SHA256 cli' }
+          Expand-Archive LEA.zip source
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla -e "stopifnot(getRversion()=='4.6.1', R.version[['arch']]=='x86_64'); install.packages('cli_3.6.6.zip',lib='lib',repos=NULL,type='win.binary'); stopifnot(as.character(packageVersion('cli'))=='3.6.6', requireNamespace('cli',quietly=TRUE), identical(normalizePath(dirname(find.package('cli'))),normalizePath('lib')), file.exists(file.path(find.package('cli'),'include','cli','progress.h')))" 2>&1 | Tee-Object logs/cli.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Rscript.exe --vanilla -e "stopifnot(getRversion()=='4.6.1', R.version[['arch']]=='x86_64'); install.packages('zip_3.0.2.tar.gz',repos=NULL,type='source'); stopifnot(as.character(packageVersion('zip'))=='3.0.2')" 2>&1 | Tee-Object logs/zip.txt
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          R.exe CMD INSTALL -l lib source 2>&1 | Tee-Object logs/install.txt
+          exit $LASTEXITCODE
+      - name: A
+        id: provenance
+        if: "!cancelled() && steps.install.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla A.R 2>&1 | Tee-Object logs/A.txt
+          exit $LASTEXITCODE
+      - name: B-geno2lfmm
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory geno2lfmm
+          Rscript.exe --vanilla BD.R geno2lfmm geno2lfmm source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-geno2lfmm.txt
+          exit $LASTEXITCODE
+      - name: B-lfmm2geno
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory lfmm2geno
+          Rscript.exe --vanilla BD.R lfmm2geno lfmm2geno source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-lfmm2geno.txt
+          exit $LASTEXITCODE
+      - name: B-ped2geno
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory ped2geno
+          Rscript.exe --vanilla BD.R ped2geno ped2geno source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-ped2geno.txt
+          exit $LASTEXITCODE
+      - name: B-ped2lfmm
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory ped2lfmm
+          Rscript.exe --vanilla BD.R ped2lfmm ped2lfmm source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-ped2lfmm.txt
+          exit $LASTEXITCODE
+      - name: B-R_createDataSet
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory R_createDataSet
+          Rscript.exe --vanilla BD.R R_createDataSet R_createDataSet source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-R_createDataSet.txt
+          exit $LASTEXITCODE
+      - name: B-R_tracyWidom
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory R_tracyWidom
+          Rscript.exe --vanilla BD.R R_tracyWidom R_tracyWidom source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-R_tracyWidom.txt
+          exit $LASTEXITCODE
+      - name: B-vcf
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory vcf
+          Rscript.exe --vanilla BD.R vcf vcf source/tests/vcf/fixtures/diploid-tabs.vcf 2>&1 | Tee-Object logs/B-vcf.txt
+          exit $LASTEXITCODE
+      - name: C-prepare
+        id: prepare
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory science
+          Rscript.exe --vanilla C.R prepare science source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/C-prepare.txt
+          exit $LASTEXITCODE
+      - name: C-reload
+        if: "steps.prepare.outcome == 'success' && !cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          Rscript.exe --vanilla C.R reload science source/tests/testthat/fixtures/native-seed 2>&1 | Tee-Object logs/C-reload.txt
+          exit $LASTEXITCODE
+      - name: D-stream
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory stream
+          Rscript.exe --vanilla BD.R stream stream 2>&1 | Tee-Object logs/D-stream.txt
+          exit $LASTEXITCODE
+      - name: D-acl
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory acl
+          Rscript.exe --vanilla BD.R acl acl 2>&1 | Tee-Object logs/D-acl.txt
+          exit $LASTEXITCODE
+      - name: D-reader
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory reader
+          Rscript.exe --vanilla BD.R reader reader 2>&1 | Tee-Object logs/D-reader.txt
+          exit $LASTEXITCODE
+      - name: D-unsafe
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory unsafe
+          Rscript.exe --vanilla BD.R unsafe unsafe 2>&1 | Tee-Object logs/D-unsafe.txt
+          exit $LASTEXITCODE
+      - name: D-rollback
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory rollback
+          Rscript.exe --vanilla BD.R rollback rollback 2>&1 | Tee-Object logs/D-rollback.txt
+          exit $LASTEXITCODE
+      - name: D-publish
+        if: "!cancelled() && steps.install.outcome == 'success' && steps.provenance.outcome == 'success'"
+        run: |
+          $env:R_LIBS_USER = "$pwd/lib"
+          New-Item -ItemType Directory publish
+          Rscript.exe --vanilla BD.R publish publish 2>&1 | Tee-Object logs/D-publish.txt
+          exit $LASTEXITCODE
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: observations
+          path: logs/
+          if-no-files-found: error
