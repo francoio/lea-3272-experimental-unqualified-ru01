@@ -14,18 +14,38 @@ function Machine($file){
   Check ($reader.ReadUInt32() -eq 17744 -and $reader.ReadUInt16() -eq $machine) 'PE'
  }finally{$reader.Dispose()}
 }
+$primary=$null
+$collectionErrors=[Collections.Generic.List[string]]::new()
+$phase='architecture'
+function AdmissionStep([string]$label){
+ $script:phase=$label
+ $line="{0:o} {1} {2} {3} {4}" -f [datetime]::UtcNow,$Isa,$env:RUNNER_ARCH,$env:GITHUB_RUN_ID,$label
+ [Console]::Error.WriteLine($line)
+ Add-Content -LiteralPath "$ev/admission.log" -Value $line
+}
+function Secondary($detail){
+ $collectionErrors.Add([string]$detail)
+ [Console]::Error.WriteLine("COLLECTION: $detail")
+}
 $state='NON_ADMIS'
 try {
+ AdmissionStep "architecture OS=$([Runtime.InteropServices.RuntimeInformation]::OSArchitecture) Windows=$IsWindows"
  Check ($IsWindows -and $Isa -in 'X64','ARM64' -and $env:RUNNER_ARCH -eq $Isa -and [Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString() -eq $Isa) 'architecture'
  $machine=if($Isa -eq 'X64'){34404}else{43620}
  $kit="$env:RUNNER_TEMP/MP36-$Isa"
+ AdmissionStep "kit $kit"
  New-Item -ItemType Directory $kit | Out-Null
  $receipt="$root/approved/$Isa/admission.json"
+ AdmissionStep "index $root/inputs.tsv"
  foreach($entry in Import-Csv "$root/inputs.tsv" -Delimiter "`t"){
+  AdmissionStep "source $($entry.source) attendu=$($entry.sha256)"
   Verify "$env:GITHUB_WORKSPACE/$($entry.source)" $entry.sha256
  }
+ AdmissionStep "receipt $receipt"
  Verify $receipt $env:LEA_RECEIPT_SHA256
+ AdmissionStep "copy inputs.json"
  Copy-Item $receipt "$ev/inputs.json"
+ AdmissionStep "read receipt"
  $cfg=Get-Content $receipt -Raw | ConvertFrom-Json
  Check ($cfg.cliVersion -eq '3.6.6') 'cli version'
  Check ($cfg.isa -eq $Isa -and $cfg.cliVersion -and $cfg.zipVersion -eq '3.0.2') 'lot'
@@ -289,7 +309,16 @@ public static class Mp36Native {
    }
    while(!$child.WaitForExit(200)){TimeLeft $end 0}
    Check ($child.ExitCode -eq 0) 'R failure'
-  } finally { if(!$child.HasExited){throw "INCOMPLETE active child"}; Snapshot $dir "$key-after" }
+  } catch {
+   $caseFailure=$_
+   try {
+    if(!$child.HasExited){throw "INCOMPLETE active child"}
+    Snapshot $dir "$key-after"
+   } catch { Secondary $_.Exception.ToString() }
+   throw $caseFailure
+  }
+  if(!$child.HasExited){throw "INCOMPLETE active child"}
+  Snapshot $dir "$key-after"
   TimeLeft $end 0
   "$key END" >> "$ev/progress.txt"
   if($mode -eq 'S'){
@@ -319,7 +348,33 @@ public static class Mp36Native {
  TimeLeft 1440 0
  TimeLeft 1500 0
  $state='OBSERVATIONS_TERMINEES'
+ } catch {
+ $primary=$_
+ $detail=[ordered]@{
+  isa=$Isa; phase=$phase; state=$state; run=$env:GITHUB_RUN_ID
+  arch=$env:RUNNER_ARCH; cwd=$PWD.Path; script=$_.InvocationInfo.ScriptName
+  line=$_.InvocationInfo.ScriptLineNumber; position=$_.InvocationInfo.PositionMessage
+  trace=$_.ScriptStackTrace; category=[string]$_.CategoryInfo
+  id=$_.FullyQualifiedErrorId; exception=$_.Exception.ToString()
+ }
+ [Console]::Error.WriteLine("PRIMARY: $($detail.exception) $($detail.position) $($detail.trace)")
+ try { $detail | ConvertTo-Json | Set-Content -LiteralPath "$ev/primary.json" }
+ catch { Secondary $_.Exception.ToString() }
+ throw
 } finally {
- $state > "$ev/state.txt"
- Get-ChildItem $ev -File | Get-FileHash | Export-Csv "$ev/hashes.csv" -NoTypeInformation
+ try { $state > "$ev/state.txt" }
+ catch { Secondary $_.Exception.ToString() }
+ try {
+  $members=@(Get-ChildItem -LiteralPath $ev -File -Force |
+   Where-Object Name -ne 'hashes.csv' | Sort-Object Name)
+  $hashes=foreach($member in $members){
+   Get-FileHash -LiteralPath $member.FullName -Algorithm SHA256 -ErrorAction Stop
+  }
+  $hashes | Export-Csv -LiteralPath "$ev/hashes.csv" -NoClobber -NoTypeInformation
+ } catch { Secondary $_.Exception.ToString() }
+ if($collectionErrors.Count){
+  try { $collectionErrors | Set-Content -LiteralPath "$ev/collection-errors.txt" }
+  catch { [Console]::Error.WriteLine("COLLECTION: $($_.Exception.Message)") }
+  if($null -eq $primary){throw 'INCOMPLETE: evidence collection failed'}
+ }
 }
