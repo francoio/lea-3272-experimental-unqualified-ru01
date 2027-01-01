@@ -27,7 +27,7 @@ jobs:
       - shell: bash
         run: |
           set -eo pipefail
-          sudo apt-get install -y acl libcurl4-openssl-dev |& tee logs/system.txt
+          sudo apt-get install -y acl libcurl4-openssl-dev libuv1-dev |& tee logs/system.txt
           bash scripts/MP4/MP4-RECADRAGE-4/STOP4C/run.sh |& tee logs/functional.txt
       - uses: actions/upload-artifact@v4
         if: always()
